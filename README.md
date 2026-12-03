@@ -84,7 +84,7 @@ g++ -std=c++17 -O2 -Wall -Wextra -Itests/stubs tests/dsp_smoke.cpp -o dsp_smoke
 
 ## Audio/data notes
 
-Each loaded sample is limited to 5 s and downsampled to 44.1 kHz mono (220,500 floats maximum). Host state embeds up to 220,500 float samples for each of eight pads plus one MELT sample. This may produce a host preset of several megabytes; avoid using extremely long sample files. Loaded clips are retained until the plugin is destroyed so audio callbacks can read published immutable pointers without locking.
+Each loaded sample is limited to 5 s and resampled to 44.1 kHz mono (220,500 floats maximum). Interpolation holds the final source frame when the output position reaches the end rather than extrapolating past it. Host state embeds up to 220,500 float samples for each of eight pads plus one MELT sample. This may produce a host preset of several megabytes; avoid using extremely long sample files. Loaded clips are retained until the plugin is destroyed so audio callbacks can read published immutable pointers without locking.
 
 Latest v0.4 improvements: live THROW activity visualization, MELT waveform preview, eased MELT bypass/loop playback, correct first throw when feedback is zero, and Windows-only packaging.
 

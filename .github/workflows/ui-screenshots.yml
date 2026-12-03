@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths: ['CMakeLists.txt', 'Source/**', 'Assets/**', 'tests/ui_renderer.cpp', '.github/workflows/ui-screenshots.yml']
   pull_request:
+    paths: ['CMakeLists.txt', 'Source/PluginEditor.*', 'Source/ui/**', 'Assets/**', 'tests/ui_renderer.cpp']
   workflow_dispatch:
 permissions:
   contents: read
@@ -38,6 +39,7 @@ jobs:
           # 100 real-editor scenes plus one contact sheet.
           test "$(find ui-screenshots -name '*.png' | wc -l)" -eq 101
       - name: Upload screenshots and contact sheet
+        if: ${{ github.event.repository.private == true }}
         if: always()
         uses: actions/upload-artifact@v6
         with:

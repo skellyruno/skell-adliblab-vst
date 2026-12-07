@@ -1,5 +1,8 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
+#include "dsp/SampleImport.h"
+#include "dsp/HostMidiNote.h"
+#include <limits>
 #include <cstring>
 
 namespace {
@@ -248,13 +251,15 @@ void SkellAdlibLabProcessor::processBlock(juce::AudioBuffer<float>&buffer,juce::
  if(int pad=recordPadRequested.exchange(-1);juce::isPositiveAndBelow(pad,8)&&recordReadyPad.load()<0){recordActive=pad;recordCount=recordSilent=0;recordStarted=false;}
  for(int i=0;i<n;++i){
   while(midiIterator!=midiEnd&&(*midiIterator).samplePosition<=i){
-   const auto message=(*midiIterator).getMessage();
-   if(p.midiChannel==0||message.getChannel()==p.midiChannel){
-    if(message.isNoteOn()){
-     activeMidiNote.store(message.getNoteNumber());clips.noteOn(message.getNoteNumber(),message.getFloatVelocity(),p);
+   const auto packet=*midiIterator;
+   adlib::HostMidiNote note;
+   // Decode note bytes directly; owning a long SysEx packet can allocate.
+   if(adlib::decodeHostMidiNote(packet.data,packet.numBytes,p.midiChannel,note)){
+    if(note.on){
+     activeMidiNote.store(note.note);clips.noteOn(note.note,note.velocity,p);
      if(p.throwMode==2)route.throwEngine.trigger(p);
-    }else if(message.isNoteOff()){
-     clips.noteOff(message.getNoteNumber());activeMidiNote.store(-1);
+    }else{
+     clips.noteOff(note.note);activeMidiNote.store(-1);
     }
    }
    ++midiIterator;
@@ -343,24 +348,26 @@ void SkellAdlibLabProcessor::publishMelt(std::unique_ptr<adlib::ClipBank::Clip> 
 void SkellAdlibLabProcessor::loadWav(const juce::File&file,int padOrMelt){
  if(!file.existsAsFile())return;
  std::unique_ptr<juce::AudioFormatReader>reader(formats.createReaderFor(file));
- if(!reader||reader->lengthInSamples<2||reader->sampleRate<=0)return;
- auto sourceLength=juce::jmin((juce::int64)(reader->sampleRate*5.0),reader->lengthInSamples);
+ if(!reader||reader->lengthInSamples<2||reader->numChannels==0
+    ||!std::isfinite(reader->sampleRate)||reader->sampleRate<=0)return;
+ const double firstFiveSeconds=reader->sampleRate*5.0;
+ const auto sourceFrames=juce::jmin(firstFiveSeconds,(double)reader->lengthInSamples);
+ if(sourceFrames<2.0||sourceFrames>(double)(std::numeric_limits<int>::max)())return;
+ const int sourceLength=(int)sourceFrames;
  if(reader->lengthInSamples>sourceLength)
   juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon,
     "AdlibLab sample limit","Only the first 5 seconds of this sample will be loaded. Keep clips short to limit patch size.");
- juce::AudioBuffer<float>temp((int)juce::jmin(2u,reader->numChannels),(int)sourceLength);
- if(!reader->read(&temp,0,(int)sourceLength,0,true,true))return;
+ juce::AudioBuffer<float>temp((int)juce::jmin(2u,reader->numChannels),sourceLength);
+ if(!reader->read(&temp,0,sourceLength,0,true,true))return;
  auto sample=std::make_unique<adlib::ClipBank::Clip>();
  sample->name=file.getFileNameWithoutExtension();
- auto destLength=juce::jlimit(2,220500,(int)std::round((double)sourceLength*44100.0/reader->sampleRate));
+ const auto destLength=(int)juce::jlimit(2.0,220500.0,std::round((double)sourceLength*44100.0/reader->sampleRate));
  sample->mono.resize((size_t)destLength);
  for(int i=0;i<destLength;++i){
-  double src=(double)i*reader->sampleRate/44100.0;
-  int n=juce::jlimit(0,(int)sourceLength-2,(int)src);
-  float f=(float)(src-n);
-  float a=temp.getSample(0,n),b=temp.getSample(0,n+1);
-  if(temp.getNumChannels()>1){a=(a+temp.getSample(1,n))*.5f;b=(b+temp.getSample(1,n+1))*.5f;}
-  const float x=juce::jmap(f,a,b);
+  const auto tap=adlib::sampleImportTap(sourceLength,(double)i*reader->sampleRate/44100.0);
+  float a=temp.getSample(0,tap.first),b=temp.getSample(0,tap.second);
+  if(temp.getNumChannels()>1){a=(a+temp.getSample(1,tap.first))*.5f;b=(b+temp.getSample(1,tap.second))*.5f;}
+  const float x=juce::jmap(tap.fraction,a,b);
   sample->mono[(size_t)i]=adlib::sanitizeSample(x);
  }
  if(padOrMelt<0){publishMelt(std::move(sample));parameters.state.setProperty("meltSamplePath",file.getFullPathName(),nullptr);}

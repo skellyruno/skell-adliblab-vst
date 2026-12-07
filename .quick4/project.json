@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "repository": "skellyruno/skell-adliblab-vst",
+  "quick4_commit": "e805e0724ac71ddf58d048eaf4817a8f5660dc99",
+  "inspected_commit": "c0243aba4b32646c542929c5f36a4e1d63c6d632",
+  "inspected_cmake_blob": "9c43ccbeb5519da2362f943d62f7bb0559562375",
+  "mode": "custom-renderer",
+  "profile": null,
+  "target": "SkellAdlibLabUIRenderer",
+  "option": "SKELL_ADLIBLAB_BUILD_UI_RENDERER",
+  "juce_tag": "8.0.12",
+  "verification": "preflight-only; native exact-revision checks required"
+}

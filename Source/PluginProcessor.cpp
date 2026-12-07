@@ -1,6 +1,7 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 #include "dsp/SampleImport.h"
+#include "dsp/HostMidiNote.h"
 #include <limits>
 #include <cstring>
 
@@ -250,13 +251,15 @@ void SkellAdlibLabProcessor::processBlock(juce::AudioBuffer<float>&buffer,juce::
  if(int pad=recordPadRequested.exchange(-1);juce::isPositiveAndBelow(pad,8)&&recordReadyPad.load()<0){recordActive=pad;recordCount=recordSilent=0;recordStarted=false;}
  for(int i=0;i<n;++i){
   while(midiIterator!=midiEnd&&(*midiIterator).samplePosition<=i){
-   const auto message=(*midiIterator).getMessage();
-   if(p.midiChannel==0||message.getChannel()==p.midiChannel){
-    if(message.isNoteOn()){
-     activeMidiNote.store(message.getNoteNumber());clips.noteOn(message.getNoteNumber(),message.getFloatVelocity(),p);
+   const auto packet=*midiIterator;
+   adlib::HostMidiNote note;
+   // Decode note bytes directly; owning a long SysEx packet can allocate.
+   if(adlib::decodeHostMidiNote(packet.data,packet.numBytes,p.midiChannel,note)){
+    if(note.on){
+     activeMidiNote.store(note.note);clips.noteOn(note.note,note.velocity,p);
      if(p.throwMode==2)route.throwEngine.trigger(p);
-    }else if(message.isNoteOff()){
-     clips.noteOff(message.getNoteNumber());activeMidiNote.store(-1);
+    }else{
+     clips.noteOff(note.note);activeMidiNote.store(-1);
     }
    }
    ++midiIterator;
